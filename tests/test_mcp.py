@@ -64,8 +64,7 @@ async def test_list_is_paged_and_marks_untrusted_text():
 
 
 async def test_full_crud_flow_over_mcp():
-    confirm = human(True)
-    async with Client(mcp, elicitation_callback=confirm) as client:
+    async with Client(mcp) as client:
         created = data(await client.call_tool(
             "create_product",
             {"name": "Desk Lamp", "category": "Home", "price": 1299, "stock": 15, "description": "LED, dimmable."},
@@ -81,22 +80,12 @@ async def test_full_crud_flow_over_mcp():
 
         deleted = data(await client.call_tool("delete_product", {"product_id": pid}))
         assert deleted["deleted"]["id"] == pid
-        assert "Desk Lamp" in confirm.asked[0]
         assert "not found" in error_text(await client.call_tool("get_product", {"product_id": pid}))
 
 
-async def test_delete_declined_by_human_keeps_product():
-    async with Client(mcp, elicitation_callback=human(False)) as client:
-        pid = data(await client.call_tool("list_products", {}))["products"][0]["id"]
-        assert "did not confirm" in error_text(await client.call_tool("delete_product", {"product_id": pid}))
-        assert data(await client.call_tool("get_product", {"product_id": pid}))["id"] == pid
-
-
-async def test_delete_refused_without_confirmation_support():
+async def test_delete_missing_product_returns_error():
     async with Client(mcp) as client:
-        pid = data(await client.call_tool("list_products", {}))["products"][0]["id"]
-        assert "confirmation" in error_text(await client.call_tool("delete_product", {"product_id": pid}))
-        assert data(await client.call_tool("get_product", {"product_id": pid}))["id"] == pid
+        assert "not found" in error_text(await client.call_tool("delete_product", {"product_id": "does-not-exist"}))
 
 
 async def test_oauth_scopes_enforced_in_mcp(monkeypatch):

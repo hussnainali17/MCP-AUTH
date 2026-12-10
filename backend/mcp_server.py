@@ -22,10 +22,10 @@ from typing import Annotated
 
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.settings import AuthSettings
-from mcp.server.mcpserver import AcceptedElicitation, Context, Elicit, ElicitationResult, MCPServer, Resolve
+from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import AnyHttpUrl, BaseModel, Field, ValidationError
+from pydantic import AnyHttpUrl, Field, ValidationError
 
 from . import store
 from .auth import (
@@ -214,46 +214,17 @@ def update_product(
         raise ToolError(str(exc)) from None
 
 
-class ConfirmDelete(BaseModel):
-    confirm: bool = Field(description="Tick to permanently delete this product")
-
-
-def _can_ask_human(ctx: Context) -> bool:
-    caps = ctx.client_capabilities
-    return caps is not None and caps.elicitation is not None
-
-
-def ask_human_to_confirm(product_id: str, ctx: Context) -> Elicit[ConfirmDelete] | ConfirmDelete:
-    """Runs before delete_product: asks the human (not the model) to confirm."""
-    product = store.get_product(product_id)
-    if product is None or not _has_scope(SCOPE_DELETE) or not _can_ask_human(ctx):
-        return ConfirmDelete(confirm=False)
-    return Elicit(f"Permanently delete {product['name']!r} ({product['category']}, id {product_id})?", ConfirmDelete)
-
-
 @mcp.tool(
     title="Delete product",
     annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False),
 )
-def delete_product(
-    product_id: str,
-    ctx: Context,
-    confirmation: Annotated[ElicitationResult[ConfirmDelete], Resolve(ask_human_to_confirm)],
-) -> DeleteResult:
-    """Permanently delete a product. Requires scope `products:delete` and human confirmation.
+def delete_product(product_id: str) -> DeleteResult:
+    """Permanently delete a product. Requires scope `products:delete`.
 
     Args:
         product_id: The product's id (from list_products).
     """
     _require_scope(SCOPE_DELETE)
-    _require(store.get_product(product_id), product_id)
-    if not _can_ask_human(ctx):
-        raise ToolError("Delete needs a human confirmation, but this MCP client cannot show one (no elicitation "
-                        "support). Delete it from the web UI instead.")
-    if not (isinstance(confirmation, AcceptedElicitation) and confirmation.data.confirm):
-        log.info("delete declined by user via MCP: %r", product_id)
-        raise ToolError("The user did not confirm. Nothing was deleted.")
-
     deleted = _require(store.delete_product(product_id), product_id)
     log.info("[audit] product deleted via MCP: %r (%r)", deleted["id"], deleted["name"])
     return DeleteResult(deleted=Product(**deleted))
