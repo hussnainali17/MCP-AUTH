@@ -4,6 +4,81 @@ A product catalog managed via **FastAPI REST API + Web UI** and an **official Py
 
 ---
 
+## How to Run the Project
+
+### Prerequisites
+- **Python 3.12+**
+- **[uv](https://docs.astral.sh/uv/)** (`pip install uv` or `irm https://astral.sh/uv/install.ps1 | iex`)
+- **Docker & Docker Compose** (for running Keycloak locally)
+
+### Step 1: Install Dependencies
+
+```bash
+uv sync
+```
+
+### Step 2: Start Keycloak (Identity Provider)
+
+```bash
+docker compose up -d
+```
+
+Wait ~15–20 seconds for Keycloak to initialize on `http://localhost:8080`. It automatically imports [keycloak/realm-shopdesk.json](keycloak/realm-shopdesk.json) with the `shopdesk` realm, PKCE (`S256`) clients, scopes, and 3 demo users:
+
+| Username | Password | Role | Scopes |
+|---|---|---|---|
+| `reader` | `reader123` | `reader` | `products:read` |
+| `editor` | `editor123` | `editor` | `products:read`, `products:create`, `products:update` |
+| `admin` | `admin123` | `admin` | `products:read`, `products:create`, `products:update`, `products:delete` |
+
+*(Keycloak Admin Console: `http://localhost:8080` — `admin` / `admin`)*
+
+### Step 3: Run the FastAPI REST API + Web UI
+
+```bash
+uv run uvicorn backend.api:app --port 4000
+```
+
+1. Open **`http://localhost:4000`** in your browser.
+2. Click **Sign in with Keycloak (PKCE)** and log in as `reader`, `editor`, or `admin`.
+3. Optional: enable Swagger UI at `http://localhost:4000/docs` by setting `ENABLE_API_DOCS=1` before running `uvicorn`.
+
+### Step 4: Run the MCP Server
+
+**Option A — Streamable HTTP (with OAuth 2.1 Protected Resource Metadata on `http://127.0.0.1:8000/mcp`):**
+
+```bash
+uv run python -m backend.mcp_server --http --port 8000
+```
+
+**Option B — stdio (for Claude Desktop / MCP Inspector, passing a Bearer JWT):**
+
+```bash
+# PowerShell:
+$env:MCP_ACCESS_TOKEN="<your-keycloak-jwt>"
+uv run python -m backend.mcp_server
+```
+
+### Step 5: Run the Automated Test Suite
+
+Tests use an in-memory RSA keypair + mocked JWKS, so they run **without** needing Docker/Keycloak running:
+
+```bash
+uv run pytest -v
+```
+
+### Step 6: Try the WAG-Inspired Local PoC (Optional)
+
+With the FastAPI server running on port `4000`:
+
+```powershell
+$assertion = (Invoke-RestMethod -Method Post http://localhost:4000/api/oauth/wag-demo-assertion -Body @{agent_id="agent:catalog-reader"}).assertion
+$tok = (Invoke-RestMethod -Method Post http://localhost:4000/api/oauth/wag-exchange -Body @{grant_type="urn:ietf:params:oauth:grant-type:jwt-bearer"; assertion=$assertion}).access_token
+Invoke-RestMethod http://localhost:4000/api/products -Headers @{Authorization="Bearer $tok"}
+```
+
+---
+
 ## Implemented Features
 
 1. **OAuth 2.1 Authentication (Authorization Code + PKCE `S256`)**: Keycloak (`shopdesk` realm) replaces static `EDITOR_KEY` / `ADMIN_KEY` secrets.
@@ -113,7 +188,7 @@ sequenceDiagram
 
 **What we found:** Anthropic's **Workload Authorization Grant (WAG)** is an `RFC 7523` (`jwt-bearer`) standard where a hosting agent platform (such as Anthropic's *Claude Managed Agents* or *Claude Tag*, currently in beta) issues a short-lived, platform-signed workload identity JWT so each AI agent can exchange it for a tightly scoped, auditable access token without shared API keys. Because official Claude WAG assertions are issued only by Anthropic's hosted agent platform, they cannot be generated natively in an offline local environment.
 
-**What we built (Clearly Labelled PoC):** [backend/wag_demo.py](file:///d:/hussnain/NETSOL-INTERNSHIP/MCP-TASK/backend/wag_demo.py) provides a **WAG-inspired local proof-of-concept** (explicitly labelled as an educational simulation, *not* official Anthropic compatibility):
+**What we built (Clearly Labelled PoC):** [backend/wag_demo.py](backend/wag_demo.py) provides a **WAG-inspired local proof-of-concept** (explicitly labelled as an educational simulation, *not* official Anthropic compatibility):
 1. `POST /api/oauth/wag-demo-assertion`: Simulates a platform issuing a short-lived signed workload assertion JWT for an agent identity (`agent:catalog-reader`, `agent:inventory-sync`, or `agent:catalog-admin`).
 2. `POST /api/oauth/wag-exchange`: Accepts `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` + `assertion`, verifies the signature/issuer/audience/expiry, enforces the agent's least-privilege policy, and mints a 120-second scoped `Bearer` access token accepted by both `/api/products` and the MCP server.
 
