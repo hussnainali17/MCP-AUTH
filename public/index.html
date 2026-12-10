@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ShopDesk Products</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1>ShopDesk <span>Product Manager</span></h1>
+    <div class="auth-bar">
+      <span id="userBadge" class="muted" hidden></span>
+      <button id="loginBtn" class="btn primary">Sign in with Keycloak (PKCE)</button>
+      <button id="logoutBtn" class="btn" hidden>Sign out</button>
+      <button id="addBtn" class="btn primary" hidden>+ Add product</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="authPrompt" class="auth-card" hidden>
+      <h2>OAuth 2.1 Authentication Required</h2>
+      <p class="muted">
+        Sign in with Keycloak using <strong>Authorization Code + PKCE (S256)</strong> to view and manage the product catalog.
+        Permissions are enforced via OAuth scopes (<code>products:read</code>, <code>products:create</code>, <code>products:update</code>, <code>products:delete</code>).
+      </p>
+      <button id="promptLoginBtn" class="btn primary">Sign in with Keycloak</button>
+    </section>
+
+    <section id="catalogSection" hidden>
+      <section class="toolbar">
+        <input id="search" type="search" placeholder="Search products…" />
+        <select id="categoryFilter"><option value="">All categories</option></select>
+        <span id="count" class="muted"></span>
+      </section>
+
+      <div id="grid" class="grid"></div>
+      <p id="empty" class="muted center" hidden>No products found.</p>
+    </section>
+  </main>
+
+  <!-- Create / Edit dialog -->
+  <dialog id="formDialog">
+    <form id="productForm" method="dialog">
+      <h2 id="formTitle">Add product</h2>
+      <label>Name <input name="name" required maxlength="100" /></label>
+      <label>Category <input name="category" required maxlength="50" list="categories" /></label>
+      <datalist id="categories"></datalist>
+      <div class="row">
+        <label>Price (₹) <input name="price" type="number" min="0.01" max="10000000" step="0.01" required /></label>
+        <label>Stock <input name="stock" type="number" min="0" max="1000000" step="1" required /></label>
+      </div>
+      <label>Description <textarea name="description" rows="3" maxlength="500"></textarea></label>
+      <p id="formError" class="error" hidden></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Delete confirmation dialog -->
+  <dialog id="deleteDialog">
+    <form id="deleteForm" method="dialog">
+      <h2>Delete product?</h2>
+      <p>You are about to permanently delete <strong id="deleteName"></strong>. Requires <code>products:delete</code> scope.</p>
+      <p id="deleteError" class="error" hidden></p>
+      <div class="actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn danger">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
