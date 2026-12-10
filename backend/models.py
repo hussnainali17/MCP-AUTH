@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-MAX_PRICE = 10_000_000  # INR
+MAX_PRICE = 10_000_000  # PKR
 MAX_STOCK = 1_000_000
 
 

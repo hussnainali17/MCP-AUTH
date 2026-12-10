@@ -30,7 +30,7 @@ const setTokens = (access, idToken) => {
 };
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const money = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const money = (n) => `PKR ${Number(n).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
 
 function toast(msg) {
   const t = $('#toast');

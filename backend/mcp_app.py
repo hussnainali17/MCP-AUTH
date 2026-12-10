@@ -220,7 +220,7 @@ PRODUCTS_APP_HTML = """<!doctype html>
               <strong>${escapeHtml(p.name)}</strong>
               <span class="subtitle">${escapeHtml(p.description || 'No description')}</span>
               <div class="card-top">
-                <span class="price">₹${Number(p.price).toLocaleString('en-IN')}</span>
+                <span class="price">PKR ${Number(p.price).toLocaleString('en-PK')}</span>
                 <span class="subtitle">${p.stock} in stock</span>
               </div>
             </label>`;
@@ -259,7 +259,7 @@ PRODUCTS_APP_HTML = """<!doctype html>
         const chosen = products.filter((p) => selectedIds.has(p.id));
         if (!chosen.length) return;
         const lines = chosen.map((p) =>
-          `- ${p.name} (id: ${p.id}, category: ${p.category}, price: ₹${p.price}, stock: ${p.stock}): ${p.description || ''}`
+          `- ${p.name} (id: ${p.id}, category: ${p.category}, price: PKR ${p.price}, stock: ${p.stock}): ${p.description || ''}`
         );
         const contextText = `User selected ShopDesk products for context:\\n${lines.join('\\n')}`;
         try {
