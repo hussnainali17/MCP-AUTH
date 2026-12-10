@@ -254,7 +254,7 @@ def validate_token(token: str) -> TokenPrincipal:
             algorithms=["RS256"],
             audience=cfg["audiences"],
             issuer=expected_issuer,
-            options={"require": ["exp", "iss", "sub"]},
+            options={"require": ["exp", "iss"]},
         )
     except jwt.ExpiredSignatureError as exc:
         raise AuthenticationError("Access token has expired.") from exc
@@ -268,11 +268,14 @@ def validate_token(token: str) -> TokenPrincipal:
         raise AuthenticationError(f"Invalid access token: {exc}") from exc
 
     scopes, roles = extract_scopes_and_roles(claims)
-    username = claims.get("preferred_username") or claims.get("azp") or claims["sub"]
-    client_id = claims.get("azp") or claims.get("client_id") or claims["sub"]
+    sub = str(claims.get("sub") or claims.get("preferred_username") or claims.get("azp") or "")
+    if not sub:
+        raise AuthenticationError("Access token is missing subject identity.")
+    username = claims.get("preferred_username") or claims.get("azp") or sub
+    client_id = claims.get("azp") or claims.get("client_id") or sub
     exp = claims.get("exp")
     return TokenPrincipal(
-        sub=claims["sub"],
+        sub=sub,
         username=str(username),
         scopes=scopes,
         roles=roles,

@@ -70,7 +70,7 @@ async function startLogin() {
     response_type: 'code',
     client_id: oauthConfig.client_id,
     redirect_uri: `${window.location.origin}/`,
-    scope: 'openid profile products:read products:create products:update products:delete',
+    scope: 'openid products:read products:create products:update products:delete',
     code_challenge: challenge,
     code_challenge_method: 'S256',
     state,
