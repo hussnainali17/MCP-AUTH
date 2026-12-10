@@ -1,0 +1,9 @@
+flowchart LR
+    U["User"] -->|"1. Prompt"| C["Claude (MCP Client)"]
+    KC["Keycloak"] -->|"2. JWT Token (Role & Scopes)"| C
+    C -->|"3. Tool Call + Token"| MCP["ShopDesk MCP Server"]
+    MCP -->|"4. Verify Token & Scope"| AUTH{"Allowed?"}
+    AUTH -->|"No"| ERR["401 Unauthorized / 403 Forbidden"]
+    AUTH -->|"Yes"| DB[("SQLite DB")]
+    DB -->|"5. Result"| C
+    C -->|"6. Answer"| U

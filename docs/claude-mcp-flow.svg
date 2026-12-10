@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+    <style>
+      .box { fill: #ffffff; stroke: #334155; stroke-width: 2; rx: 10; ry: 10; }
+      .kc { fill: #eff6ff; stroke: #2563eb; stroke-width: 2; rx: 10; ry: 10; }
+      .claude { fill: #fef3c7; stroke: #d97706; stroke-width: 2; rx: 10; ry: 10; }
+      .mcp { fill: #ecfdf5; stroke: #059669; stroke-width: 2; rx: 10; ry: 10; }
+      .err { fill: #fef2f2; stroke: #dc2626; stroke-width: 2; rx: 10; ry: 10; }
+      .db { fill: #f1f5f9; stroke: #334155; stroke-width: 2; }
+      .title { font-size: 15px; font-weight: 700; fill: #0f172a; text-anchor: middle; dominant-baseline: middle; }
+      .lbl { font-size: 12px; font-weight: 600; fill: #334155; text-anchor: middle; }
+      .edge { fill: none; stroke: #475569; stroke-width: 2; marker-end: url(#arrow); }
+      .pill { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1; rx: 6; ry: 6; }
+    </style>
+  </defs>
+
+  <rect width="1280" height="420" fill="#ffffff"/>
+
+  <!-- Nodes -->
+  <rect x="30" y="75" width="120" height="56" class="box"/>
+  <text x="90" y="103" class="title">User</text>
+
+  <rect x="30" y="255" width="140" height="56" class="kc"/>
+  <text x="100" y="283" class="title">Keycloak</text>
+
+  <rect x="295" y="160" width="190" height="64" class="claude"/>
+  <text x="390" y="192" class="title">Claude (MCP Client)</text>
+
+  <rect x="615" y="160" width="200" height="64" class="mcp"/>
+  <text x="715" y="192" class="title">ShopDesk MCP Server</text>
+
+  <!-- Diamond: Allowed? -->
+  <polygon points="945,132 1015,192 945,252 875,192" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+  <text x="945" y="192" class="title">Allowed?</text>
+
+  <!-- Error box -->
+  <rect x="1080" y="65" width="175" height="64" class="err"/>
+  <text x="1167" y="89" class="title">401 Unauthorized</text>
+  <text x="1167" y="111" class="title">403 Forbidden</text>
+
+  <!-- SQLite DB cylinder -->
+  <path d="M 1105 262 L 1105 322 A 62 14 0 0 0 1229 322 L 1229 262 Z" class="db"/>
+  <ellipse cx="1167" cy="262" rx="62" ry="14" class="db"/>
+  <text x="1167" y="302" class="title">SQLite DB</text>
+
+  <!-- Edges -->
+  <!-- 1. Prompt -->
+  <path d="M 150 95 L 220 95 L 220 178 L 295 178" class="edge"/>
+  <rect x="175" y="76" width="84" height="22" class="pill"/>
+  <text x="217" y="91" class="lbl">1. Prompt</text>
+
+  <!-- 6. Answer -->
+  <path d="M 295 196 L 195 196 L 195 115 L 150 115" class="edge"/>
+  <rect x="175" y="138" width="84" height="22" class="pill"/>
+  <text x="217" y="153" class="lbl">6. Answer</text>
+
+  <!-- 2. JWT Token -->
+  <path d="M 170 283 L 235 283 L 235 212 L 295 212" class="edge"/>
+  <rect x="165" y="294" width="175" height="22" class="pill"/>
+  <text x="252" y="309" class="lbl">2. JWT Token (Role &amp; Scopes)</text>
+
+  <!-- 3. Tool Call + Token -->
+  <path d="M 485 184 L 615 184" class="edge"/>
+  <rect x="495" y="155" width="112" height="22" class="pill"/>
+  <text x="551" y="170" class="lbl">3. Tool Call + Token</text>
+
+  <!-- 4. Verify Token & Scope -->
+  <path d="M 815 192 L 875 192" class="edge"/>
+  <rect x="780" y="130" width="132" height="22" class="pill"/>
+  <text x="846" y="145" class="lbl">4. Verify Token &amp; Scope</text>
+
+  <!-- No -> 401/403 -->
+  <path d="M 945 132 L 945 97 L 1080 97" class="edge"/>
+  <rect x="985" y="85" width="36" height="22" class="pill"/>
+  <text x="1003" y="100" class="lbl">No</text>
+
+  <!-- Yes -> SQLite DB -->
+  <path d="M 945 252 L 945 292 L 1105 292" class="edge"/>
+  <rect x="985" y="280" width="40" height="22" class="pill"/>
+  <text x="1005" y="295" class="lbl">Yes</text>
+
+  <!-- 5. Result -->
+  <path d="M 1167 338 L 1167 375 L 390 375 L 390 224" class="edge"/>
+  <rect x="740" y="363" width="84" height="22" class="pill"/>
+  <text x="782" y="378" class="lbl">5. Result</text>
+</svg>
