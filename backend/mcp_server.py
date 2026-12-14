@@ -11,20 +11,24 @@ Run over Streamable HTTP (OAuth Protected Resource at http://127.0.0.1:8000/mcp)
 """
 
 import argparse
+import asyncio
 import ipaddress
 import logging
 import os
 import sys
-from typing import Annotated
+from typing import Annotated, Any
 
+from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import AnyHttpUrl, Field
 
-from .auth import KeycloakTokenVerifier, SCOPE_READ, get_oauth_config
+from .auth import KeycloakTokenVerifier, SCOPE_READ, extract_scopes_and_roles, get_oauth_config
 from .mcp_app import APP_URI, PRODUCTS_APP_HTML
 from .mcp_client import request_backend
+from .mcp_oauth import OAuthFlowError, load_session, logout_oauth_session, perform_interactive_login
 from .models import Category, DeleteResult, Description, Name, Price, Product, ProductList, Stock
 
 # stdout carries the MCP protocol over stdio, so logs must go to stderr.
@@ -79,6 +83,78 @@ async def _fetch_product_page(
         offset=offset,
         products=[Product(**p) for p in items],
     )
+
+
+@mcp.tool(
+    title="Authentication status",
+    annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
+)
+async def auth_status() -> dict[str, Any]:
+    """Check who is currently signed in to ShopDesk MCP (never returns raw tokens)."""
+    http_tok = get_access_token()
+    if http_tok is not None:
+        return {
+            "authenticated": True,
+            "mode": "http_bearer",
+            "client_id": http_tok.client_id,
+            "scopes": sorted(http_tok.scopes),
+            "expires_at": http_tok.expires_at,
+        }
+
+    session = load_session()
+    if session is None:
+        return {"authenticated": False, "message": "Not signed in. Run auth_login or call any tool to sign in via Keycloak."}
+
+    scopes, roles = extract_scopes_and_roles({
+        "scope": session.scope,
+        "realm_access": {"roles": session.roles or []},
+    })
+    return {
+        "authenticated": not session.is_expired(),
+        "expired": session.is_expired(),
+        "username": session.username,
+        "roles": sorted(roles),
+        "scopes": sorted(scopes),
+        "expires_at": session.expires_at,
+    }
+
+
+@mcp.tool(
+    title="Sign in with Keycloak",
+    annotations=ToolAnnotations(read_only_hint=False, open_world_hint=True),
+)
+async def auth_login() -> dict[str, Any]:
+    """Open the browser to sign in (or switch users) with Keycloak OAuth 2.0 + PKCE."""
+    try:
+        session = await asyncio.to_thread(perform_interactive_login, force_login=True)
+    except OAuthFlowError as exc:
+        raise ToolError(f"Login failed: {exc}") from None
+
+    scopes, roles = extract_scopes_and_roles({
+        "scope": session.scope,
+        "realm_access": {"roles": session.roles or []},
+    })
+    return {
+        "authenticated": True,
+        "username": session.username,
+        "roles": sorted(roles),
+        "scopes": sorted(scopes),
+        "expires_at": session.expires_at,
+    }
+
+
+@mcp.tool(
+    title="Sign out of ShopDesk",
+    annotations=ToolAnnotations(read_only_hint=False, open_world_hint=True),
+)
+async def auth_logout() -> dict[str, Any]:
+    """Log out from Keycloak and clear the local MCP OAuth token session."""
+    prev_user = await asyncio.to_thread(logout_oauth_session)
+    return {
+        "authenticated": False,
+        "logged_out_user": prev_user or None,
+        "message": "Signed out. Next login will prompt for Keycloak credentials.",
+    }
 
 
 @mcp.tool(

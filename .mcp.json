@@ -4,9 +4,9 @@
       "command": "uv",
       "args": ["run", "--no-active", "python", "-m", "backend.mcp_server"],
       "env": {
-        "MCP_ACCESS_TOKEN": "${MCP_ACCESS_TOKEN}",
         "OAUTH_ISSUER": "http://localhost:8080/realms/shopdesk",
-        "OAUTH_AUDIENCE": "shopdesk-api"
+        "OAUTH_AUDIENCE": "shopdesk-api",
+        "API_BASE_URL": "http://127.0.0.1:4000"
       }
     }
   }

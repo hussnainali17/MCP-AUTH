@@ -47,6 +47,9 @@ async def test_lists_all_crud_tools():
     async with Client(mcp) as client:
         tools = {t.name: t for t in (await client.list_tools()).tools}
     assert set(tools) == {
+        "auth_status",
+        "auth_login",
+        "auth_logout",
         "list_products",
         "get_product",
         "create_product",
@@ -195,6 +198,123 @@ async def test_backend_unavailable_returns_tool_error(monkeypatch):
     async with Client(mcp) as client:
         msg = error_text(await client.call_tool("list_products", {}))
     assert "Backend API unavailable" in msg
+
+
+async def test_interactive_pkce_login_switch_users_and_refresh(monkeypatch):
+    """Test all interactive OAuth PKCE scenarios:
+    1. Admin PKCE login -> read, create, update, delete
+    2. Logout & login as reader -> no reuse of admin token
+    3. Reader can read, cannot create/update/delete (403)
+    4. Expired token triggers refresh_token exchange
+    5. Invalid token rejected (401) -> clears session & re-authenticates
+    6. Original user token is forwarded to FastAPI
+    """
+    import base64
+    import hashlib
+    from urllib.parse import parse_qs, urlparse
+    import httpx as _httpx
+
+    from backend import mcp_oauth
+
+    monkeypatch.delenv("MCP_ACCESS_TOKEN", raising=False)
+    monkeypatch.setenv("MCP_INTERACTIVE_OAUTH", "1")
+
+    admin_jwt = mint_token(sub="admin-1", username="admin", roles=["admin"])
+    reader_jwt = mint_token(sub="reader-1", username="reader", roles=["reader"])
+    refreshed_reader_jwt = mint_token(sub="reader-1", username="reader", roles=["reader"], exp_offset=600)
+
+    state_holder = {"active_user": "admin", "refresh_calls": 0, "logout_calls": 0, "pkce_challenges": []}
+
+    def fake_browser(auth_url: str) -> bool:
+        qs = parse_qs(urlparse(auth_url).query)
+        assert qs["response_type"] == ["code"]
+        assert qs["code_challenge_method"] == ["S256"]
+        state_holder["pkce_challenges"].append(qs["code_challenge"][0])
+        redirect_uri = qs["redirect_uri"][0]
+        cb_url = f"{redirect_uri}?code=auth-code-{state_holder['active_user']}&state={qs['state'][0]}"
+        resp = _httpx.get(cb_url, timeout=5.0)
+        assert resp.status_code == 200
+        return True
+
+    def fake_httpx_post(url: str, data: dict | None = None, **_kwargs):
+        data = data or {}
+        if url.endswith("/token"):
+            grant = data.get("grant_type")
+            if grant == "authorization_code":
+                verifier = data["code_verifier"]
+                expected_ch = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+                assert expected_ch == state_holder["pkce_challenges"][-1]
+                tok = admin_jwt if data["code"] == "auth-code-admin" else reader_jwt
+                return _httpx.Response(200, json={
+                    "access_token": tok,
+                    "refresh_token": f"refresh-{state_holder['active_user']}",
+                    "expires_in": 900,
+                    "scope": "openid profile products:read",
+                })
+            if grant == "refresh_token":
+                state_holder["refresh_calls"] += 1
+                return _httpx.Response(200, json={
+                    "access_token": refreshed_reader_jwt,
+                    "refresh_token": "refresh-reader-2",
+                    "expires_in": 900,
+                })
+        if url.endswith("/logout"):
+            state_holder["logout_calls"] += 1
+            return _httpx.Response(204)
+        raise AssertionError(f"Unexpected POST {url}")
+
+    monkeypatch.setattr(mcp_oauth.webbrowser, "open", fake_browser)
+    monkeypatch.setattr(mcp_oauth.httpx, "post", fake_httpx_post)
+
+    async with Client(mcp) as client:
+        # 1. Unauthenticated -> calling list_products triggers PKCE login as admin
+        page = data(await client.call_tool("list_products", {}))
+        assert page["total"] == 4
+        st = data(await client.call_tool("auth_status", {}))
+        assert st["authenticated"] is True and st["username"] == "admin"
+
+        created = data(await client.call_tool(
+            "create_product", {"name": "PKCE Bike", "category": "Sports", "price": 5000, "stock": 5}
+        ))
+        pid = created["id"]
+        assert data(await client.call_tool("update_product", {"product_id": pid, "stock": 8}))["stock"] == 8
+        assert data(await client.call_tool("delete_product", {"product_id": pid}))["deleted"]["id"] == pid
+
+        # 2. Logout & switch to reader -> does not reuse admin token
+        out = data(await client.call_tool("auth_logout", {}))
+        assert out["authenticated"] is False and out["logged_out_user"] == "admin"
+        assert state_holder["logout_calls"] == 1
+
+        state_holder["active_user"] = "reader"
+        login_res = data(await client.call_tool("auth_login", {}))
+        assert login_res["username"] == "reader" and login_res["roles"] == ["reader"]
+
+        # 3. Reader can read, cannot create/update/delete
+        r_page = data(await client.call_tool("list_products", {}))
+        existing_id = r_page["products"][0]["id"]
+        assert "Forbidden" in error_text(await client.call_tool(
+            "create_product", {"name": "Blocked", "category": "Sports", "price": 100, "stock": 1}
+        ))
+        assert "Forbidden" in error_text(await client.call_tool("update_product", {"product_id": existing_id, "stock": 1}))
+        assert "Forbidden" in error_text(await client.call_tool("delete_product", {"product_id": existing_id}))
+
+        # 4. Expired access token triggers refresh_token automatically
+        sess = mcp_oauth.load_session()
+        assert sess is not None
+        sess.expires_at = 1  # force expired
+        mcp_oauth.save_session(sess)
+        assert data(await client.call_tool("list_products", {}))["total"] == 4
+        assert state_holder["refresh_calls"] == 1
+        assert mcp_oauth.load_session().access_token == refreshed_reader_jwt
+
+        # 5. Invalid/tampered token in session rejected by FastAPI (401) -> clears & re-authenticates
+        bad_sess = mcp_oauth.load_session()
+        bad_sess.access_token = mint_token(sub="hacker", username="hacker", roles=["admin"], exp_offset=-100)
+        bad_sess.expires_at = 9999999999  # pretend not expired locally so FastAPI rejects it with 401
+        bad_sess.refresh_token = None
+        mcp_oauth.save_session(bad_sess)
+        assert data(await client.call_tool("list_products", {}))["total"] == 4
+        assert mcp_oauth.load_session().username == "reader"
 
 
 async def test_real_stdio_server_process(data_file):

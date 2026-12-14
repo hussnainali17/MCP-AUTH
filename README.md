@@ -43,20 +43,38 @@ uv run uvicorn backend.api:app --port 4000
 2. Click **Sign in with Keycloak (PKCE)** and log in as `reader`, `editor`, or `admin`.
 3. Optional: enable Swagger UI at `http://localhost:4000/docs` by setting `ENABLE_API_DOCS=1` before running `uvicorn`.
 
-### Step 4: Run the MCP Server
+### Step 4: Run the MCP Server & Claude Desktop (Interactive OAuth 2.0 + PKCE)
 
-**Option A — Streamable HTTP (with OAuth 2.1 Protected Resource Metadata on `http://127.0.0.1:8000/mcp`):**
+> **Why `stdio` + local PKCE?** Claude Desktop's `claude_desktop_config.json` only launches local `stdio` processes (it does not connect to unencrypted `http://127.0.0.1` Streamable HTTP endpoints). Instead, `backend/mcp_server.py` runs an **interactive OAuth 2.0 Authorization Code + PKCE (`S256`)** flow directly on `127.0.0.1`:
+> 1. When Claude calls a tool while unauthenticated, the MCP server opens your browser to **Keycloak** (`http://localhost:8080`).
+> 2. Sign in as **`admin`** (`admin123`) or **`reader`** (`reader123`).
+> 3. The server receives the callback on `http://127.0.0.1:<port>/callback`, exchanges the code with PKCE `code_verifier` for `access_token` + `refresh_token`, and stores the session locally (`backend/data/mcp_session.json`).
+> 4. Every MCP tool forwards your Bearer token to **FastAPI** (`http://127.0.0.1:4000`), which independently validates the JWT and enforces `products:*` scopes.
+> 5. To switch users inside Claude chat without editing any config file, use **`auth_logout`** and **`auth_login`** (or check **`auth_status`**).
+
+**Option A — Claude Desktop (`stdio`, interactive browser PKCE):**
+Ensure FastAPI is running on `:4000` and Keycloak on `:8080`. No `MCP_ACCESS_TOKEN` is needed in `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "product-crud": {
+      "command": "C:\\Users\\R Y Z E N\\.local\\bin\\uv.exe",
+      "args": ["--directory", "D:\\hussnain\\NETSOL-INTERNSHIP\\MCP-TASK", "run", "--no-active", "python", "-m", "backend.mcp_server"],
+      "env": {
+        "OAUTH_ISSUER": "http://localhost:8080/realms/shopdesk",
+        "OAUTH_AUDIENCE": "shopdesk-api",
+        "API_BASE_URL": "http://127.0.0.1:4000"
+      }
+    }
+  }
+}
+```
+
+**Option B — Streamable HTTP (for OAuth-capable HTTP clients on `http://127.0.0.1:8000/mcp`):**
 
 ```bash
 uv run python -m backend.mcp_server --http --port 8000
-```
-
-**Option B — stdio (for Claude Desktop / MCP Inspector, passing a Bearer JWT):**
-
-```bash
-# PowerShell:
-$env:MCP_ACCESS_TOKEN="<your-keycloak-jwt>"
-uv run python -m backend.mcp_server
 ```
 
 ### Step 5: Run the Automated Test Suite

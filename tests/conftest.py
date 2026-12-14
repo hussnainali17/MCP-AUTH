@@ -60,6 +60,8 @@ def data_file(tmp_path, monkeypatch):
     """Every test gets its own fresh, seeded database, test JWKS, and clean rate limits."""
     path = tmp_path / "products.db"
     monkeypatch.setenv("DATA_FILE", str(path))
+    monkeypatch.setenv("MCP_SESSION_FILE", str(tmp_path / "mcp_session.json"))
+    monkeypatch.setenv("MCP_INTERACTIVE_OAUTH", "0")
     monkeypatch.setenv("OAUTH_ISSUER", TEST_ISSUER)
     monkeypatch.setenv("OAUTH_AUDIENCE", TEST_AUDIENCE)
     monkeypatch.setenv("ENABLE_WAG_DEMO", "1")
