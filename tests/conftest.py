@@ -2,6 +2,7 @@ import json
 import time
 import uuid
 
+import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from jwt.algorithms import RSAAlgorithm
 
 from backend.auth import clear_jwks_cache, set_jwks_override
+from backend.mcp_client import set_http_transport_override
 from backend.security import reset_limits
 from backend.wag_demo import register_wag_demo_jwks
 
@@ -64,11 +66,15 @@ def data_file(tmp_path, monkeypatch):
     monkeypatch.setenv("OAUTH_JWKS_JSON", json.dumps(_TEST_JWKS))
     monkeypatch.setenv("MCP_ACCESS_TOKEN", mint_token(username="mcp-admin", roles=["admin"]))
 
+    from backend.api import app as fastapi_app
+
     clear_jwks_cache()
     set_jwks_override(_TEST_JWKS, f"{TEST_ISSUER}/protocol/openid-connect/certs")
     register_wag_demo_jwks()
     reset_limits()
+    set_http_transport_override(httpx.ASGITransport(app=fastapi_app))
     yield path
+    set_http_transport_override(None)
     clear_jwks_cache()
 
 

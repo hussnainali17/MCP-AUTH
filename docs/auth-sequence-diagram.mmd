@@ -1,0 +1,32 @@
+sequenceDiagram
+    autonumber
+    participant U as User / Browser
+    participant W as Web Server (FastAPI :4000)
+    participant KC as Keycloak IdP (:8080)
+    participant C as Claude (MCP Client)
+    participant M as MCP Server (mcp_server.py)
+    participant DB as SQLite DB (products.db)
+
+    rect rgb(239, 246, 255)
+        Note over U,DB: Flow A — Web Server Authentication (OAuth 2.1 Authorization Code + PKCE)
+        U->>W: 1. Open http://localhost:4000 & click Sign in
+        U->>U: 2. Generate code_verifier & S256 code_challenge
+        U->>KC: 3. GET /auth (code_challenge, state)
+        KC-->>U: 4. Login form -> Redirect /?code=...&state=...
+        U->>KC: 5. POST /token (code + code_verifier) -> RS256 JWT
+        U->>W: 6. /api/products + Authorization: Bearer <JWT>
+        W->>KC: 7. Fetch/cache JWKS (/certs) & verify JWT + scope
+        W->>DB: 8. Read/Write products (or 401/403)
+        DB-->>U: 9. JSON response / Web UI updated
+    end
+
+    rect rgb(236, 253, 245)
+        Note over U,DB: Flow B — MCP Server Authentication (Claude Client)
+        C->>KC: 10. Obtain RS256 JWT (MCP_ACCESS_TOKEN or HTTP PKCE)
+        U->>C: 11. Prompt (list / create / update / delete product)
+        C->>M: 12. Tool call + Bearer JWT
+        M->>KC: 13. Fetch/cache JWKS (/certs) & verify JWT + scope
+        M->>DB: 14. Read/Write products (or Unauthorized / Forbidden)
+        DB-->>C: 15. Tool result
+        C-->>U: 16. Final answer
+    end

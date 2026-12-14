@@ -1,13 +1,21 @@
 import os
+import socket
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
+import uvicorn
 from mcp import Client, StdioServerParameters
+from mcp.server.auth.middleware.auth_context import auth_context_var
+from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
+from mcp.server.auth.provider import AccessToken
 from mcp.types import ElicitResult
 
 from backend.auth import KeycloakTokenVerifier
 from backend.mcp_app import APP_URI
+from backend.mcp_client import set_http_transport_override
 from backend.mcp_server import mcp
 from conftest import mint_token
 
@@ -163,18 +171,61 @@ async def test_mcp_and_rest_api_share_the_same_data(api):
     assert {p["name"] for p in page["products"]} == {"Notebook", "Stapler"}
 
 
-async def test_real_stdio_server_process(data_file):
-    """End to end: launch the server the way an MCP client (Claude Desktop, VS Code) does."""
-    params = StdioServerParameters(
-        command=sys.executable,
-        args=["-m", "backend.mcp_server"],
-        cwd=str(PROJECT_ROOT),
-        env={**os.environ},
+async def test_http_auth_context_token_is_forwarded_to_backend(monkeypatch):
+    """HTTP transport Bearer token in auth_context_var is forwarded to FastAPI."""
+    monkeypatch.delenv("MCP_ACCESS_TOKEN", raising=False)
+    reader_jwt = mint_token(roles=["reader"])
+    token_ctx = auth_context_var.set(
+        AuthenticatedUser(AccessToken(token=reader_jwt, client_id="shopdesk-mcp", scopes=["products:read"]))
     )
-    async with Client(params, elicitation_callback=human(True)) as client:
-        assert client.server_info.name == "product-crud"
-        created = data(await client.call_tool(
-            "create_product", {"name": "Headphones", "category": "Electronics", "price": 1999, "stock": 25}
-        ))
-        data(await client.call_tool("delete_product", {"product_id": created["id"]}))
-        assert "not found" in error_text(await client.call_tool("get_product", {"product_id": created["id"]}))
+    try:
+        async with Client(mcp) as client:
+            page = data(await client.call_tool("list_products", {}))
+            assert page["total"] == 4
+            assert "Forbidden" in error_text(await client.call_tool(
+                "create_product", {"name": "Pen", "category": "Stationery", "price": 10, "stock": 5}
+            ))
+    finally:
+        auth_context_var.reset(token_ctx)
+
+
+async def test_backend_unavailable_returns_tool_error(monkeypatch):
+    set_http_transport_override(None)
+    monkeypatch.setenv("API_BASE_URL", "http://127.0.0.1:59999")
+    async with Client(mcp) as client:
+        msg = error_text(await client.call_tool("list_products", {}))
+    assert "Backend API unavailable" in msg
+
+
+async def test_real_stdio_server_process(data_file):
+    """End to end: stdio MCP server -> real FastAPI HTTP server -> SQLite."""
+    from backend.api import app as fastapi_app
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+
+    config = uvicorn.Config(fastapi_app, host="127.0.0.1", port=port, log_level="error")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.05)
+
+    try:
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "backend.mcp_server"],
+            cwd=str(PROJECT_ROOT),
+            env={**os.environ, "API_BASE_URL": f"http://127.0.0.1:{port}"},
+        )
+        async with Client(params) as client:
+            assert client.server_info.name == "product-crud"
+            created = data(await client.call_tool(
+                "create_product", {"name": "Headphones", "category": "Electronics", "price": 1999, "stock": 25}
+            ))
+            data(await client.call_tool("delete_product", {"product_id": created["id"]}))
+            assert "not found" in error_text(await client.call_tool("get_product", {"product_id": created["id"]}))
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)
