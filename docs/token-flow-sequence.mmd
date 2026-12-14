@@ -1,0 +1,37 @@
+sequenceDiagram
+    autonumber
+    participant U as User / Browser
+    participant C as Claude Desktop (stdio)
+    participant M as MCP Server (mcp_server + mcp_oauth)
+    participant KC as Keycloak (:8080/realms/shopdesk)
+    participant API as FastAPI Backend (:4000)
+    participant DB as SQLite (products.db)
+
+    U->>C: 1. Ask Claude to list / create / delete products
+    C->>M: 2. Call MCP tool (e.g. list_products)
+    M->>M: 3. Check local session (mcp_session.json)
+
+    alt Not signed in or refresh expired
+        M->>M: 4. Generate PKCE code_verifier & S256 code_challenge + state
+        M->>U: 5. Open browser to Keycloak /auth (redirect_uri=127.0.0.1:port/callback)
+        U->>KC: 6. User signs in (admin or reader)
+        KC-->>U: 7. Redirect to /callback?code=...&state=...
+        M->>KC: 8. POST /token (code + code_verifier)
+        KC-->>M: 9. Return RS256 access_token + refresh_token
+    else Access token expired, refresh_token valid
+        M->>KC: 4b. POST /token (grant_type=refresh_token)
+        KC-->>M: 5b. Return fresh RS256 access_token
+    end
+
+    M->>API: 10. HTTP request + Authorization: Bearer <access_token>
+    API->>KC: 11. Fetch/cache JWKS (/certs) & verify sig, iss, aud, exp
+    API->>API: 12. Check scope (products:read / create / update / delete)
+    alt Unauthorized (401) or Missing Scope (403)
+        API-->>M: 13a. 401 / 403 Error
+        M-->>C: 14a. ToolError (no raw token exposed)
+    else Authorized
+        API->>DB: 13b. Execute SQLite CRUD
+        DB-->>API: 14b. Product rows
+        API-->>M: 15b. 200/201 JSON
+        M-->>C: 16b. Tool result -> Answer to User
+    end

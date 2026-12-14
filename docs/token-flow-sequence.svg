@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1380" height="900" viewBox="0 0 1380 900" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-dashed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+    <style>
+      .p-user { fill: #f8fafc; stroke: #334155; stroke-width: 2; rx: 8; ry: 8; }
+      .p-cl   { fill: #fef3c7; stroke: #d97706; stroke-width: 2; rx: 8; ry: 8; }
+      .p-mcp  { fill: #ecfdf5; stroke: #059669; stroke-width: 2; rx: 8; ry: 8; }
+      .p-kc   { fill: #f5f3ff; stroke: #7c3aed; stroke-width: 2; rx: 8; ry: 8; }
+      .p-api  { fill: #eff6ff; stroke: #2563eb; stroke-width: 2; rx: 8; ry: 8; }
+      .p-db   { fill: #f1f5f9; stroke: #334155; stroke-width: 2; rx: 8; ry: 8; }
+      .ptitle { font-size: 13px; font-weight: 700; fill: #0f172a; text-anchor: middle; dominant-baseline: middle; }
+      .psub   { font-size: 11px; font-weight: 500; fill: #475569; text-anchor: middle; dominant-baseline: middle; }
+      .life   { stroke: #cbd5e1; stroke-width: 1.8; stroke-dasharray: 5 5; }
+      .msg    { stroke: #334155; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+      .ret    { stroke: #64748b; stroke-width: 2; stroke-dasharray: 6 4; fill: none; marker-end: url(#arrow-dashed); }
+      .mlbl   { font-size: 12px; font-weight: 600; fill: #0f172a; }
+      .grp-pkce { fill: #f5f3ff; fill-opacity: 0.45; stroke: #c4b5fd; stroke-width: 1.5; rx: 10; ry: 10; }
+      .grp-ref  { fill: #fefce8; fill-opacity: 0.55; stroke: #fde047; stroke-width: 1.5; rx: 10; ry: 10; }
+      .grp-api  { fill: #eff6ff; fill-opacity: 0.45; stroke: #93c5fd; stroke-width: 1.5; rx: 10; ry: 10; }
+      .gtitle { font-size: 12.5px; font-weight: 700; fill: #1e293b; }
+    </style>
+  </defs>
+
+  <rect width="1380" height="900" fill="#ffffff"/>
+  <text x="690" y="28" font-size="18" font-weight="700" fill="#0f172a" text-anchor="middle">Interactive Keycloak OAuth 2.0 + PKCE Token Flow (ShopDesk MCP)</text>
+
+  <!-- Lifelines -->
+  <line x1="115"  y1="108" x2="115"  y2="835" class="life"/>
+  <line x1="345"  y1="108" x2="345"  y2="835" class="life"/>
+  <line x1="575"  y1="108" x2="575"  y2="835" class="life"/>
+  <line x1="805"  y1="108" x2="805"  y2="835" class="life"/>
+  <line x1="1035" y1="108" x2="1035" y2="835" class="life"/>
+  <line x1="1265" y1="108" x2="1265" y2="835" class="life"/>
+
+  <!-- Group Boxes -->
+  <rect x="40" y="198" width="845" height="235" class="grp-pkce"/>
+  <text x="56" y="218" class="gtitle">alt [Not signed in or refresh expired]: Interactive PKCE Browser Login</text>
+
+  <rect x="40" y="445" width="845" height="95" class="grp-ref"/>
+  <text x="56" y="465" class="gtitle">else [Access token expired, refresh_token valid]: Silent Token Refresh</text>
+
+  <rect x="40" y="555" width="1300" height="260" class="grp-api"/>
+  <text x="56" y="575" class="gtitle">Authenticated API Call &amp; FastAPI Independent JWT + Scope Verification</text>
+
+  <!-- Top Participants -->
+  <rect x="40"   y="52" width="150" height="54" class="p-user"/>
+  <text x="115"  y="73" class="ptitle">User / Browser</text>
+  <text x="115"  y="91" class="psub">Keycloak Login UI</text>
+
+  <rect x="270"  y="52" width="150" height="54" class="p-cl"/>
+  <text x="345"  y="73" class="ptitle">Claude Desktop</text>
+  <text x="345"  y="91" class="psub">MCP Client (stdio)</text>
+
+  <rect x="500"  y="52" width="150" height="54" class="p-mcp"/>
+  <text x="575"  y="73" class="ptitle">MCP Server</text>
+  <text x="575"  y="91" class="psub">mcp_oauth + mcp_client</text>
+
+  <rect x="730"  y="52" width="150" height="54" class="p-kc"/>
+  <text x="805"  y="73" class="ptitle">Keycloak IdP</text>
+  <text x="805"  y="91" class="psub">shopdesk (:8080)</text>
+
+  <rect x="960"  y="52" width="150" height="54" class="p-api"/>
+  <text x="1035" y="73" class="ptitle">FastAPI Backend</text>
+  <text x="1035" y="91" class="psub">api.py (:4000)</text>
+
+  <rect x="1190" y="52" width="150" height="54" class="p-db"/>
+  <text x="1265" y="73" class="ptitle">SQLite DB</text>
+  <text x="1265" y="91" class="psub">products.db</text>
+
+  <!-- Initial Steps -->
+  <path d="M 115 138 L 345 138" class="msg"/>
+  <text x="130" y="130" class="mlbl">1. Ask Claude (list / create / delete product)</text>
+
+  <path d="M 345 172 L 575 172" class="msg"/>
+  <text x="360" y="164" class="mlbl">2. Call MCP tool (check mcp_session.json)</text>
+
+  <!-- PKCE Block -->
+  <path d="M 575 236 L 620 236 L 620 254 L 575 254" class="msg"/>
+  <text x="630" y="249" class="mlbl">3. Generate PKCE verifier, S256 challenge &amp; state</text>
+
+  <path d="M 575 282 L 115 282" class="msg"/>
+  <text x="155" y="274" class="mlbl">4. Open browser to Keycloak /auth (redirect_uri=127.0.0.1:port/callback)</text>
+
+  <path d="M 115 316 L 805 316" class="msg"/>
+  <text x="315" y="308" class="mlbl">5. User signs in as admin or reader</text>
+
+  <path d="M 805 350 L 575 350" class="ret"/>
+  <text x="590" y="342" class="mlbl">6. Redirect /callback?code=...&amp;state=...</text>
+
+  <path d="M 575 384 L 805 384" class="msg"/>
+  <text x="588" y="376" class="mlbl">7. POST /token (code + code_verifier)</text>
+
+  <path d="M 805 416 L 575 416" class="ret"/>
+  <text x="588" y="408" class="mlbl">8. RS256 access_token + refresh_token</text>
+
+  <!-- Refresh Block -->
+  <path d="M 575 492 L 805 492" class="msg"/>
+  <text x="588" y="484" class="mlbl">4b. POST /token (grant_type=refresh_token)</text>
+
+  <path d="M 805 524 L 575 524" class="ret"/>
+  <text x="588" y="516" class="mlbl">5b. Fresh RS256 access_token</text>
+
+  <!-- FastAPI Verification & DB Block -->
+  <path d="M 575 605 L 1035 605" class="msg"/>
+  <text x="640" y="597" class="mlbl">9. HTTP Request + Authorization: Bearer &lt;access_token&gt;</text>
+
+  <path d="M 1035 640 L 805 640" class="msg"/>
+  <text x="820" y="632" class="mlbl">10. Fetch/cache JWKS &amp; verify sig, iss, aud, exp</text>
+
+  <path d="M 1035 674 L 1265 674" class="msg"/>
+  <text x="1045" y="666" class="mlbl">11. Check scope -&gt; SQLite CRUD</text>
+
+  <path d="M 1265 710 L 1035 710" class="ret"/>
+  <text x="1075" y="702" class="mlbl">12. Product rows (or 401/403)</text>
+
+  <path d="M 1035 745 L 575 745" class="ret"/>
+  <text x="685" y="737" class="mlbl">13. 200/201 JSON (or Unauthorized / Forbidden)</text>
+
+  <path d="M 575 780 L 345 780" class="ret"/>
+  <text x="385" y="772" class="mlbl">14. Tool result (tokens redacted)</text>
+
+  <path d="M 345 806 L 115 806" class="ret"/>
+  <text x="170" y="798" class="mlbl">15. Final answer to user</text>
+
+  <!-- Bottom Participants -->
+  <rect x="40"   y="835" width="150" height="44" class="p-user"/>
+  <text x="115"  y="857" class="ptitle">User / Browser</text>
+
+  <rect x="270"  y="835" width="150" height="44" class="p-cl"/>
+  <text x="345"  y="857" class="ptitle">Claude Desktop</text>
+
+  <rect x="500"  y="835" width="150" height="44" class="p-mcp"/>
+  <text x="575"  y="857" class="ptitle">MCP Server</text>
+
+  <rect x="730"  y="835" width="150" height="44" class="p-kc"/>
+  <text x="805"  y="857" class="ptitle">Keycloak IdP</text>
+
+  <rect x="960"  y="835" width="150" height="44" class="p-api"/>
+  <text x="1035" y="857" class="ptitle">FastAPI Backend</text>
+
+  <rect x="1190" y="835" width="150" height="44" class="p-db"/>
+  <text x="1265" y="857" class="ptitle">SQLite DB</text>
+</svg>
