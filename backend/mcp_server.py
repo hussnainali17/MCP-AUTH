@@ -326,12 +326,17 @@ def _is_loopback(host: str) -> bool:
 def main() -> None:
     parser = argparse.ArgumentParser(description="ShopDesk product MCP server")
     parser.add_argument("--http", action="store_true", help="serve Streamable HTTP instead of stdio")
-    parser.add_argument("--host", default="127.0.0.1", help="loopback only: 127.0.0.1, ::1 or localhost")
+    parser.add_argument("--host", default="127.0.0.1", help="bind address (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument(
+        "--allow-remote",
+        action="store_true",
+        help="allow binding to non-loopback addresses (use behind HTTPS/TLS in production)",
+    )
     args = parser.parse_args()
     if args.http:
-        if not _is_loopback(args.host):
-            parser.error("the HTTP transport is intended for local loopback binding (127.0.0.1)")
+        if not args.allow_remote and not _is_loopback(args.host):
+            parser.error("non-loopback --host requires --allow-remote (use HTTPS/TLS in production)")
         mcp.run("streamable-http", host=args.host, port=args.port)
     else:
         mcp.run()
