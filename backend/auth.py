@@ -77,6 +77,7 @@ def get_oauth_config() -> dict[str, Any]:
     jwks_url = os.environ.get("OAUTH_JWKS_URL") or f"{issuer}/protocol/openid-connect/certs"
     audience_raw = os.environ.get("OAUTH_AUDIENCE", DEFAULT_AUDIENCE)
     audiences = [a.strip() for a in audience_raw.split(",") if a.strip()]
+    mcp_resource_url = os.environ.get("MCP_RESOURCE_URL", "http://127.0.0.1:8000/mcp")
     client_id = os.environ.get("OAUTH_CLIENT_ID", DEFAULT_CLIENT_ID)
     public_issuer = os.environ.get("OAUTH_PUBLIC_ISSUER", issuer).rstrip("/")
     return {
@@ -84,6 +85,7 @@ def get_oauth_config() -> dict[str, Any]:
         "public_issuer": public_issuer,
         "jwks_url": jwks_url,
         "audiences": audiences,
+        "mcp_resource_url": mcp_resource_url,
         "client_id": client_id,
         "authorization_endpoint": f"{public_issuer}/protocol/openid-connect/auth",
         "token_endpoint": f"{public_issuer}/protocol/openid-connect/token",
@@ -211,7 +213,7 @@ def extract_scopes_and_roles(claims: dict[str, Any]) -> tuple[frozenset[str], fr
     return frozenset(effective), frozenset(roles)
 
 
-def validate_token(token: str) -> TokenPrincipal:
+def validate_token(token: str, *, audiences: list[str] | tuple[str, ...] | None = None) -> TokenPrincipal:
     """Validate an RS256 OAuth 2.1 / OIDC JWT access token (signature, issuer, audience, expiry)."""
     if not token or not token.strip():
         raise AuthenticationError("Missing bearer token.")
@@ -245,6 +247,7 @@ def validate_token(token: str) -> TokenPrincipal:
         expected_issuer = allowed_issuers
         auth_method = "oauth2-pkce"
 
+    expected_audiences = list(audiences) if audiences is not None else cfg["audiences"]
     signing_key = _jwks_cache.get_signing_key(jwks_url, header.get("kid"))
 
     try:
@@ -252,7 +255,7 @@ def validate_token(token: str) -> TokenPrincipal:
             token,
             signing_key,
             algorithms=["RS256"],
-            audience=cfg["audiences"],
+            audience=expected_audiences,
             issuer=expected_issuer,
             options={"require": ["exp", "iss"]},
         )
@@ -299,8 +302,9 @@ class KeycloakTokenVerifier(TokenVerifier):
         self.resource_server_url = resource_server_url
 
     async def verify_token(self, token: str) -> AccessToken | None:
+        mcp_audience = self.resource_server_url or get_oauth_config()["mcp_resource_url"]
         try:
-            principal = validate_token(token)
+            principal = validate_token(token, audiences=[mcp_audience])
         except AuthenticationError as exc:
             log.warning("MCP token verification failed: %s", exc)
             return None

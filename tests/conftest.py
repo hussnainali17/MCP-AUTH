@@ -10,12 +10,12 @@ from fastapi.testclient import TestClient
 from jwt.algorithms import RSAAlgorithm
 
 from backend.auth import clear_jwks_cache, set_jwks_override
-from backend.mcp_client import set_http_transport_override
 from backend.security import reset_limits
 from backend.wag_demo import register_wag_demo_jwks
 
 TEST_ISSUER = "http://localhost:8080/realms/shopdesk"
 TEST_AUDIENCE = "shopdesk-api"
+TEST_MCP_AUDIENCE = "http://127.0.0.1:8000/mcp"
 TEST_KID = "test-rsa-key-1"
 
 _PRIVATE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -64,19 +64,16 @@ def data_file(tmp_path, monkeypatch):
     monkeypatch.setenv("MCP_INTERACTIVE_OAUTH", "0")
     monkeypatch.setenv("OAUTH_ISSUER", TEST_ISSUER)
     monkeypatch.setenv("OAUTH_AUDIENCE", TEST_AUDIENCE)
+    monkeypatch.setenv("MCP_RESOURCE_URL", TEST_MCP_AUDIENCE)
     monkeypatch.setenv("ENABLE_WAG_DEMO", "1")
     monkeypatch.setenv("OAUTH_JWKS_JSON", json.dumps(_TEST_JWKS))
-    monkeypatch.setenv("MCP_ACCESS_TOKEN", mint_token(username="mcp-admin", roles=["admin"]))
-
-    from backend.api import app as fastapi_app
+    monkeypatch.setenv("MCP_ACCESS_TOKEN", mint_token(username="mcp-admin", roles=["admin"], audience=TEST_MCP_AUDIENCE))
 
     clear_jwks_cache()
     set_jwks_override(_TEST_JWKS, f"{TEST_ISSUER}/protocol/openid-connect/certs")
     register_wag_demo_jwks()
     reset_limits()
-    set_http_transport_override(httpx.ASGITransport(app=fastapi_app))
     yield path
-    set_http_transport_override(None)
     clear_jwks_cache()
 
 

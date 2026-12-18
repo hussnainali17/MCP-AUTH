@@ -207,7 +207,7 @@
           "protocolMapper": "oidc-audience-mapper",
           "consentRequired": false,
           "config": {
-            "included.custom.audience": "shopdesk-api",
+            "included.custom.audience": "http://127.0.0.1:8000/mcp",
             "id.token.claim": "false",
             "access.token.claim": "true",
             "lightweight.claim": "false"

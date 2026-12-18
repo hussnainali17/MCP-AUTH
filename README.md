@@ -49,6 +49,8 @@ uv run uvicorn backend.api:app --port 4000
 > 1. When Claude calls a tool while unauthenticated, the MCP server opens your browser to **Keycloak** (`http://localhost:8080`).
 > 2. Sign in as **`admin`** (`admin123`) or **`reader`** (`reader123`).
 > 3. The server receives the callback on `http://127.0.0.1:<port>/callback`, exchanges the code with PKCE `code_verifier` for `access_token` + `refresh_token`, and stores the session locally (`backend/data/mcp_session.json`).
+>
+> **Audience Isolation (No Token Passthrough):** The MCP server validates tokens strictly against `MCP_RESOURCE_URL` (`http://127.0.0.1:8000/mcp`) and enforces `products:*` scopes before calling `backend/store.py` directly—it never forwards caller tokens to the FastAPI REST API (`shopdesk-api`).
 > 4. Every MCP tool forwards your Bearer token to **FastAPI** (`http://127.0.0.1:4000`), which independently validates the JWT and enforces `products:*` scopes.
 > 5. To switch users inside Claude chat without editing any config file, use **`auth_logout`** and **`auth_login`** (or check **`auth_status`**).
 

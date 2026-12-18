@@ -15,9 +15,8 @@ from mcp.types import ElicitResult
 
 from backend.auth import KeycloakTokenVerifier
 from backend.mcp_app import APP_URI
-from backend.mcp_client import set_http_transport_override
 from backend.mcp_server import mcp
-from conftest import mint_token
+from conftest import TEST_AUDIENCE, TEST_MCP_AUDIENCE, mint_token
 
 pytestmark = pytest.mark.anyio
 
@@ -106,7 +105,7 @@ async def test_oauth_scopes_enforced_in_mcp(monkeypatch):
         assert "Unauthorized" in error_text(await client.call_tool("list_products", {}))
 
     # Reader token -> list works, create/update/delete forbidden
-    monkeypatch.setenv("MCP_ACCESS_TOKEN", mint_token(roles=["reader"]))
+    monkeypatch.setenv("MCP_ACCESS_TOKEN", mint_token(roles=["reader"], audience=TEST_MCP_AUDIENCE))
     async with Client(mcp, elicitation_callback=human(True)) as client:
         pid = data(await client.call_tool("list_products", {}))["products"][0]["id"]
         assert "Forbidden" in error_text(await client.call_tool(
@@ -116,7 +115,7 @@ async def test_oauth_scopes_enforced_in_mcp(monkeypatch):
         assert "Forbidden" in error_text(await client.call_tool("delete_product", {"product_id": pid}))
 
     # Editor token -> create/update work, delete forbidden
-    monkeypatch.setenv("MCP_ACCESS_TOKEN", mint_token(roles=["editor"]))
+    monkeypatch.setenv("MCP_ACCESS_TOKEN", mint_token(roles=["editor"], audience=TEST_MCP_AUDIENCE))
     async with Client(mcp, elicitation_callback=human(True)) as client:
         pid = data(await client.call_tool("list_products", {}))["products"][0]["id"]
         assert "Forbidden" in error_text(await client.call_tool("delete_product", {"product_id": pid}))
@@ -124,7 +123,7 @@ async def test_oauth_scopes_enforced_in_mcp(monkeypatch):
 
 async def test_token_verifier_validates_jwt():
     verifier = KeycloakTokenVerifier()
-    valid = mint_token(username="alice", roles=["editor"])
+    valid = mint_token(username="alice", roles=["editor"], audience=TEST_MCP_AUDIENCE)
     access = await verifier.verify_token(valid)
     assert access is not None
     assert set(access.scopes) == {"products:read", "products:create", "products:update"}
@@ -174,30 +173,40 @@ async def test_mcp_and_rest_api_share_the_same_data(api):
     assert {p["name"] for p in page["products"]} == {"Notebook", "Stapler"}
 
 
-async def test_http_auth_context_token_is_forwarded_to_backend(monkeypatch):
-    """HTTP transport Bearer token in auth_context_var is forwarded to FastAPI."""
-    monkeypatch.delenv("MCP_ACCESS_TOKEN", raising=False)
-    reader_jwt = mint_token(roles=["reader"])
-    token_ctx = auth_context_var.set(
-        AuthenticatedUser(AccessToken(token=reader_jwt, client_id="shopdesk-mcp", scopes=["products:read"]))
-    )
-    try:
-        async with Client(mcp) as client:
-            page = data(await client.call_tool("list_products", {}))
-            assert page["total"] == 4
-            assert "Forbidden" in error_text(await client.call_tool(
-                "create_product", {"name": "Pen", "category": "Stationery", "price": 10, "stock": 5}
-            ))
-    finally:
-        auth_context_var.reset(token_ctx)
+async def test_mcp_rejects_api_audience_token():
+    """A token minted for the REST API (`shopdesk-api`) must be rejected by the MCP server."""
+    verifier = KeycloakTokenVerifier(resource_server_url=TEST_MCP_AUDIENCE)
+    api_token = mint_token(roles=["admin"], audience=TEST_AUDIENCE)
+    assert await verifier.verify_token(api_token) is None
+
+    mcp_token = mint_token(roles=["admin"], audience=TEST_MCP_AUDIENCE)
+    verified = await verifier.verify_token(mcp_token)
+    assert verified is not None
+    assert verified.resource == TEST_MCP_AUDIENCE
 
 
-async def test_backend_unavailable_returns_tool_error(monkeypatch):
-    set_http_transport_override(None)
-    monkeypatch.setenv("API_BASE_URL", "http://127.0.0.1:59999")
+def test_rest_api_rejects_mcp_audience_token(api):
+    """A token minted for the MCP server must be rejected by the REST API (401)."""
+    mcp_token = mint_token(roles=["admin"], audience=TEST_MCP_AUDIENCE)
+    r = api.get("/api/products", headers={"Authorization": f"Bearer {mcp_token}"})
+    assert r.status_code == 401
+
+
+async def test_reader_forbidden_on_delete_admin_succeeds(monkeypatch):
+    """Reader token gets Forbidden on delete_product; admin token succeeds."""
     async with Client(mcp) as client:
-        msg = error_text(await client.call_tool("list_products", {}))
-    assert "Backend API unavailable" in msg
+        listed = data(await client.call_tool("list_products", {}))
+        product_id = listed["products"][0]["id"]
+
+    monkeypatch.setenv("MCP_ACCESS_TOKEN", mint_token(roles=["reader"], audience=TEST_MCP_AUDIENCE))
+    async with Client(mcp) as client:
+        msg = error_text(await client.call_tool("delete_product", {"product_id": product_id}))
+        assert "Forbidden" in msg
+
+    monkeypatch.setenv("MCP_ACCESS_TOKEN", mint_token(roles=["admin"], audience=TEST_MCP_AUDIENCE))
+    async with Client(mcp) as client:
+        res = data(await client.call_tool("delete_product", {"product_id": product_id}))
+        assert res["deleted"]["id"] == product_id
 
 
 async def test_interactive_pkce_login_switch_users_and_refresh(monkeypatch):
@@ -219,9 +228,9 @@ async def test_interactive_pkce_login_switch_users_and_refresh(monkeypatch):
     monkeypatch.delenv("MCP_ACCESS_TOKEN", raising=False)
     monkeypatch.setenv("MCP_INTERACTIVE_OAUTH", "1")
 
-    admin_jwt = mint_token(sub="admin-1", username="admin", roles=["admin"])
-    reader_jwt = mint_token(sub="reader-1", username="reader", roles=["reader"])
-    refreshed_reader_jwt = mint_token(sub="reader-1", username="reader", roles=["reader"], exp_offset=600)
+    admin_jwt = mint_token(sub="admin-1", username="admin", roles=["admin"], audience=TEST_MCP_AUDIENCE)
+    reader_jwt = mint_token(sub="reader-1", username="reader", roles=["reader"], audience=TEST_MCP_AUDIENCE)
+    refreshed_reader_jwt = mint_token(sub="reader-1", username="reader", roles=["reader"], exp_offset=600, audience=TEST_MCP_AUDIENCE)
 
     state_holder = {"active_user": "admin", "refresh_calls": 0, "logout_calls": 0, "pkce_challenges": []}
 

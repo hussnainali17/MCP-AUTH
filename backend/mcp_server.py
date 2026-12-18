@@ -25,9 +25,18 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import AnyHttpUrl, Field
 
-from .auth import KeycloakTokenVerifier, SCOPE_READ, extract_scopes_and_roles, get_oauth_config
+from . import store
+from .auth import (
+    KeycloakTokenVerifier,
+    SCOPE_CREATE,
+    SCOPE_DELETE,
+    SCOPE_READ,
+    SCOPE_UPDATE,
+    extract_scopes_and_roles,
+    get_oauth_config,
+)
 from .mcp_app import APP_URI, PRODUCTS_APP_HTML
-from .mcp_client import request_backend
+from .mcp_client import require_mcp_scope
 from .mcp_oauth import OAuthFlowError, load_session, logout_oauth_session, perform_interactive_login
 from .models import Category, DeleteResult, Description, Name, Price, Product, ProductList, Stock
 
@@ -58,7 +67,7 @@ mcp = MCPServer(
         issuer_url=AnyHttpUrl(_oauth_cfg["issuer"]),
         resource_server_url=AnyHttpUrl(_resource_url),
         required_scopes=[SCOPE_READ],
-        validate_token_resource=False,  # Audience ('shopdesk-api') is verified inside KeycloakTokenVerifier.
+        validate_token_resource=True,
     ),
 )
 
@@ -70,12 +79,10 @@ async def _fetch_product_page(
     limit: int = 50,
     offset: int = 0,
 ) -> ProductList:
-    items, headers = await request_backend(
-        "GET",
-        "/api/products",
-        params={"search": search, "category": category, "limit": limit, "offset": offset},
-    )
-    total = int(headers.get("X-Total-Count", len(items)))
+    await require_mcp_scope(SCOPE_READ)
+    all_items = store.list_products(search=search, category=category)
+    total = len(all_items)
+    items = all_items[offset : offset + limit]
     return ProductList(
         notice=UNTRUSTED_NOTICE,
         total=total,
@@ -188,7 +195,10 @@ async def get_product(product_id: str) -> Product:
     Args:
         product_id: The product's id (from list_products).
     """
-    item, _ = await request_backend("GET", f"/api/products/{product_id}")
+    await require_mcp_scope(SCOPE_READ)
+    item = store.get_product(product_id)
+    if item is None:
+        raise ToolError(f"Product {product_id!r} not found.")
     return Product(**item)
 
 
@@ -206,11 +216,13 @@ async def create_product(name: Name, category: Category, price: Price, stock: St
         stock: Units in stock, a whole number 0 to 1,000,000.
         description: Optional description, up to 500 characters.
     """
-    item, _ = await request_backend(
-        "POST",
-        "/api/products",
-        json={"name": name, "category": category, "price": price, "stock": stock, "description": description},
-    )
+    await require_mcp_scope(SCOPE_CREATE)
+    try:
+        item = store.create_product(
+            {"name": name, "category": category, "price": price, "stock": stock, "description": description}
+        )
+    except store.DuplicateProductError as exc:
+        raise ToolError(str(exc)) from None
     log.info("product created via MCP: %r (%r)", item["id"], item["name"])
     return Product(**item)
 
@@ -237,6 +249,7 @@ async def update_product(
         stock: New stock count, a whole number 0 to 1,000,000.
         description: New description, up to 500 characters.
     """
+    await require_mcp_scope(SCOPE_UPDATE)
     given = {
         k: v
         for k, v in {
@@ -248,7 +261,14 @@ async def update_product(
         }.items()
         if v is not None
     }
-    item, _ = await request_backend("PUT", f"/api/products/{product_id}", json=given)
+    if not given:
+        raise ToolError("Nothing to update: provide at least one field.")
+    try:
+        item = store.update_product(product_id, given)
+    except store.DuplicateProductError as exc:
+        raise ToolError(str(exc)) from None
+    if item is None:
+        raise ToolError(f"Product {product_id!r} not found.")
     return Product(**item)
 
 
@@ -262,8 +282,10 @@ async def delete_product(product_id: str) -> DeleteResult:
     Args:
         product_id: The product's id (from list_products).
     """
-    result, _ = await request_backend("DELETE", f"/api/products/{product_id}")
-    deleted = result["deleted"]
+    await require_mcp_scope(SCOPE_DELETE)
+    deleted = store.delete_product(product_id)
+    if deleted is None:
+        raise ToolError(f"Product {product_id!r} not found.")
     log.info("[audit] product deleted via MCP: %r (%r)", deleted["id"], deleted["name"])
     return DeleteResult(deleted=Product(**deleted))
 
